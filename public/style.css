@@ -737,7 +737,7 @@ body::after {
 .pf-note { margin: 0 0 10px; font-size: 13px; }
 .pf-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .pf-row > b { font-size: 15px; white-space: nowrap; }
-.pf-seg { display: grid; grid-template-columns: repeat(var(--n), 52px); gap: 4px; padding: 3px; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, var(--surface)); }
+.pf-seg { display: grid; grid-template-columns: repeat(var(--n), minmax(40px, 52px)); min-width: 0; gap: 4px; padding: 3px; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, var(--surface)); }
 .pf-seg button { all: unset; box-sizing: border-box; text-align: center; min-height: 44px; border-radius: 11px; font-size: 18px; font-weight: 700; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 1px; }
 .pf-seg button small { font-size: 11px; font-weight: 600; }
 .pf-seg button.on { background: linear-gradient(135deg, #2b3dff, #7a5cff); color: #fff; }
@@ -1602,14 +1602,15 @@ a.sc-rec { color: var(--text); text-decoration: none; } a.sc-rec:active { opacit
 .bulk-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 設定: 通信の速さ */
-.pf-h, .pf-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px 58px 58px; gap: 6px; align-items: baseline; font-size: 12.5px; }
-.pf-h { font-size: 11px; color: var(--muted); text-align: right; margin-top: 8px; }
-.pf-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
-.pf-row > span:not(.pf-n), .pf-row > b { text-align: right; }
-.pf-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-n em { font-style: normal; font-size: 11px; }
-.pf-t { font-size: 12px; color: var(--muted); margin: 12px 0 2px; }
-.pf-mid { color: var(--accent); } .pf-bad { color: var(--mid); }
+/* (計画の「基本設定で組む」も .pf-row・.pf-h を使うので、ここは #perf-card の中だけに効かせる) */
+#perf-card .pf-h, #perf-card .pf-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px 58px 58px; gap: 6px; align-items: baseline; font-size: 12.5px; }
+#perf-card .pf-h { font-size: 11px; color: var(--muted); text-align: right; margin-top: 8px; }
+#perf-card .pf-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+#perf-card .pf-row > span:not(.pf-n), #perf-card .pf-row > b { text-align: right; }
+#perf-card .pf-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#perf-card .pf-n em { font-style: normal; font-size: 11px; }
+#perf-card .pf-t, #ext-gpt .pf-t { font-size: 12px; color: var(--muted); margin: 12px 0 2px; }
+#perf-card .pf-mid { color: var(--accent); } #perf-card .pf-bad { color: var(--mid); }
 
 /* 押しやすさ: 保存はどこでも大きく目立つ色・選択肢は行全体を押せる */
 .fbx .fbx-save { background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; min-height: 52px; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
