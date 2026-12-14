@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { gpt } from '../src/gpt';
+import { weekdayJa } from '../src/format';
 import { addRun, call, makeEnv } from './helpers/fixtures';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -53,10 +54,15 @@ describe('拡張機能: ChatGPT 連携 (/gpt)', () => {
     expect([one.id, one.distance_km, one.moving_time]).toEqual([id, 10, '55:00']);
     expect(Array.isArray(one.laps_1km)).toBe(true);
     const plans = (await g('GET', '/plans', tok)).json.plans;
-    expect(plans[0]).toEqual({ date: TODAY, type: 'Mペース走', distance_km: 14, pace_range: '4:35/km〜4:40/km', steps: null, notes: '巡航', done: false, actual_km: null, score: null });
+    expect(plans[0]).toEqual({ date: TODAY, weekday: weekdayJa(TODAY), type: 'Mペース走', distance_km: 14, pace_range: '4:35/km〜4:40/km', steps: null, notes: '巡航', done: false, actual_km: null, score: null });
     const today = (await g('GET', '/today', tok)).json;
-    expect(today.next_race).toEqual({ name: '青島', date: addDays(TODAY, 27), days_left: 27, distance_km: 42.2, goal_time: '3:10:00', goal_pace: '4:30/km' });
+    expect(today.next_race).toEqual({ name: '青島', date: addDays(TODAY, 27), weekday: weekdayJa(addDays(TODAY, 27)), days_left: 27, distance_km: 42.2, goal_time: '3:10:00', goal_pace: '4:30/km' });
     expect(today.body.weight_kg).toEqual({ value: 71.4, date: TODAY });
+    // 曜日は自分で計算しなくていいように、今日の曜日と 4 週間分の表を返す
+    expect(today.weekday).toBe(weekdayJa(TODAY));
+    expect(today.calendar.length).toBe(28);
+    expect(today.calendar[0]).toBe(`${TODAY}(${weekdayJa(TODAY)})`);
+    expect(runs.runs[0].weekday).toBe(weekdayJa(addDays(TODAY, -1)));
     expect(today.body.fit_weight_range_kg).toEqual([64.5, 66]);
     expect((await g('GET', '/races', tok)).json.races[0].name).toBe('青島');
     expect((await g('GET', '/shoes', tok)).json.shoes[0].name).toBe('Nike Vomero Plus');
@@ -91,6 +97,11 @@ describe('拡張機能: ChatGPT 連携 (/gpt)', () => {
     const st = JSON.parse(lt.steps);
     expect(st.map((x: any) => x.kind)).toEqual(['warmup', 'interval', 'cooldown']);
     expect([st[1].reps, st[1].work.value, st[1].work.pmin, st[1].rest.value]).toEqual([3, 2000, 255, 500]);
+    // 曜日も送ったときは、日付と合わなければ入れない
+    const d3 = addDays(TODAY, 3), wrong = ['日', '月', '火', '水', '木', '金', '土'].find((w) => w !== weekdayJa(d3))!;
+    const w = await g('POST', '/plans', tok, { plans: [{ date: d3, weekday: wrong, type: 'easy', distance_km: 8 }, { date: addDays(TODAY, 4), weekday: weekdayJa(addDays(TODAY, 4)), type: 'jog', distance_km: 6 }] });
+    expect(w.json.imported).toBe(1);
+    expect(w.json.skipped[0]).toBe(`${d3}: 曜日が合いません (${d3} は ${weekdayJa(d3)}曜日。送られた曜日は ${wrong})`);
     // 計画の登録以外の書き込みはできない
     expect((await g('PUT', '/plans', tok, {})).status).toBe(405);
     expect((await g('POST', '/runs', tok, {})).status).toBe(405);

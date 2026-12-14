@@ -47,3 +47,48 @@ export function weekStart(date: string): string {
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400_000);
 }
+
+const DOW_JA = ['日', '月', '火', '水', '木', '金', '土'];
+/** その日の曜日 (日〜土) */
+export function weekdayJa(date: string): string {
+  return DOW_JA[new Date(`${date}T00:00:00Z`).getUTCDay()];
+}
+
+/**
+ * AI が書いた文章の「日付(曜日)」の曜日を、正しい曜日に直す。AI は曜日の計算を間違えやすいため。
+ * 2026-12-16(火) ・ 12/16(火) ・ 12月16日（火曜日）などを読む。年が無いときは、今日から前後 6 か月の範囲の年とみなす。
+ * 日付として成り立たないもの (2/30 など) はそのまま。
+ */
+export function fixWeekdays(text: string, today: string): string {
+  if (!text) return text;
+  const ty = Number(today.slice(0, 4));
+  const pick = (m: number, d: number): string | null => {
+    for (const y of [ty, ty + 1, ty - 1]) {
+      const s = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) !== s) return null; // 2/30 など
+      if (Math.abs(Date.parse(s) - Date.parse(today)) <= 183 * 86400_000) return s;
+    }
+    return null;
+  };
+  const re = /(?:(\d{4})[-/年])?(\d{1,2})(?:[-/]|月)(\d{1,2})日?\s*([(（])\s*([日月火水木金土])(曜日|曜)?\s*([)）])/g;
+  return text.replace(re, (all, y, m, d, open, _w, suffix, close) => {
+    const mm = Number(m), dd = Number(d);
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return all;
+    let s: string | null;
+    if (y) {
+      s = `${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+      if (new Date(`${s}T00:00:00Z`).toISOString?.().slice(0, 10) !== s) return all;
+    } else s = pick(mm, dd);
+    if (!s) return all;
+    const head = all.slice(0, all.indexOf(open));
+    return `${head}${open}${weekdayJa(s)}${suffix ?? ''}${close}`;
+  });
+}
+
+/** オブジェクトの中の文字列すべてに fixWeekdays をかける (日付のキーそのものは変えない) */
+export function fixWeekdaysDeep<T>(v: T, today: string): T {
+  if (typeof v === 'string') return fixWeekdays(v, today) as unknown as T;
+  if (Array.isArray(v)) return v.map((x) => fixWeekdaysDeep(x, today)) as unknown as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v as any).map(([k, x]) => [k, fixWeekdaysDeep(x, today)])) as T;
+  return v;
+}

@@ -2,7 +2,7 @@
  * 予定の相談 (AI コーチ)。Cloudflare Workers AI (無料枠) で、
  * 体の状態や都合を聞いて、返事と「計画の変更案」を返す。変更はユーザーが確かめてから反映する。
  */
-import { addDays } from './format';
+import { addDays, fixWeekdaysDeep } from './format';
 import { normalizeFb } from './runreview';
 import { getSettings, kvGet, kvSet } from './settings';
 import { PLAN_LABELS, PLAN_TYPES, type Env, type PlanType } from './types';
@@ -317,7 +317,8 @@ export async function askCoach(env: Env, messages: CoachMsg[]): Promise<CoachRep
     r.changes = r.changes.filter((c) => !bad.has(c.date));
     r.reply += `\n\n(注意: レース直前に強い練習が入る案だったため、${[...bad].map((d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`).join('・')} の変更は外しました)`;
   }
-  return r;
+  // 文章の中の「日付(曜日)」は、曜日を正しいものに直してから返す (AI は曜日を間違えやすい)
+  return fixWeekdaysDeep(r, t);
 }
 
 const paceS = (s: string) => { const [m, ss] = s.split(':').map(Number); return m * 60 + ss; };
@@ -357,7 +358,7 @@ export async function coachBrief(env: Env, force = false): Promise<CoachReply & 
         // 前に読み取れずに JSON のまま保存された見立ては、読み直して返す
         if (o.key === key) {
           const r = isRawJson(o.r) ? { ...parseCoach(o.r.reply, t), model: o.r.model } : o.r;
-          if (!r.invalid) return { ...r, cached: true };
+          if (!r.invalid) return { ...fixWeekdaysDeep(r, t), cached: true };
         }
       } catch { /* 作り直す */ }
     }
