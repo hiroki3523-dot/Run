@@ -7,6 +7,7 @@
 import { Hono } from 'hono';
 import { api } from './api';
 import { kvGet, kvSet } from './settings';
+import { weekdayJa } from './format';
 import type { Env } from './types';
 
 export const GPT_TOKEN_KEY = 'gpt_token';
@@ -54,7 +55,7 @@ gpt.get('/runs', async (c) => {
   const from = isDate(c.req.query('from')) ? c.req.query('from')! : addDays(to, -(days - 1));
   const list: any[] = await inner(c, `/activities?from=${from}&to=${to}`);
   const runs = list.map((a) => ({
-    id: a.id, date: a.date, name: a.name,
+    id: a.id, date: a.date, weekday: weekdayJa(a.date), name: a.name,
     distance_km: km(a.distance_m), time: dur(a.moving_time_s), pace: a.distance_m > 0 ? pace(a.moving_time_s / (a.distance_m / 1000)) : null,
     avg_hr: a.avg_hr != null ? Math.round(a.avg_hr) : null, cadence_spm: a.avg_cadence_spm ?? null,
     plan: a.plan_type ? PLAN_LABEL[a.plan_type] || a.plan_type : null, shoe: a.shoe_name ?? null, score: a.score ?? null,
@@ -73,7 +74,7 @@ gpt.get('/runs/:id', async (c) => {
   const part = (k: string) => (ev[k] ? { score: ev[k].score ?? null, summary: ev[k].summary ?? null } : null);
   const fb = review?.fb || {};
   return c.json({
-    id: a.id, date: a.date, start: a.start_date_local, name: a.name,
+    id: a.id, date: a.date, weekday: weekdayJa(a.date), start: a.start_date_local, name: a.name,
     distance_km: km(a.distance_m), moving_time: dur(a.moving_time_s), elapsed_time: dur(a.elapsed_time_s),
     pace: a.distance_m > 0 ? pace(a.moving_time_s / (a.distance_m / 1000)) : null,
     avg_hr: a.avg_hr != null ? Math.round(a.avg_hr) : null, max_hr: a.max_hr ?? null, cadence_spm: a.avg_cadence_spm ?? null,
@@ -101,7 +102,7 @@ gpt.get('/plans', async (c) => {
   return c.json({
     from, to,
     plans: list.map((p) => ({
-      date: p.date, type: PLAN_LABEL[p.type] || p.type, distance_km: km(p.distance_m),
+      date: p.date, weekday: weekdayJa(p.date), type: PLAN_LABEL[p.type] || p.type, distance_km: km(p.distance_m),
       pace_range: p.pace_min_s ? `${pace(p.pace_min_s)}〜${pace(p.pace_max_s)}` : null,
       steps: stepText(p.steps), notes: p.notes ?? null,
       done: p.activity_count > 0 || p.activity_id != null, actual_km: km(p.actual_distance_m), score: p.score ?? null,
@@ -124,21 +125,24 @@ gpt.get('/today', async (c) => {
   const g = body?.guide;
   return c.json({
     date: t,
+    weekday: weekdayJa(t),
+    // 曜日は自分で計算せず、この表を使う (今日から 4 週間)
+    calendar: Array.from({ length: 28 }, (_, i) => { const d = addDays(t, i); return `${d}(${weekdayJa(d)})`; }),
     condition_last7days: cond, // 0〜10。leg=脚の疲労・tight=張り・fatigue=全身の疲労・sleep=睡眠の質 (高いほど良い)・pain=痛み
     body: {
       weight_kg: lastOf('weight'), body_fat_pct: lastOf('body_fat'), resting_hr: lastOf('resting_hr'), hrv_ms: lastOf('hrv'), sleep_h: lastOf('sleep_h'),
       weight_avg7_kg: g?.avg7 ?? null, change_4weeks_kg: g?.change28 ?? null,
       fit_weight_range_kg: g?.fit ? [g.fit.lo, g.fit.hi] : null, target_kg: g?.target_kg ?? null, to_target_kg: g?.to_target ?? null,
     },
-    next_race: next ? { name: next.name, date: next.date, days_left: Math.round((Date.parse(next.date) - Date.parse(t)) / 86400_000), distance_km: km(next.distance_m), goal_time: dur(next.goal_time_s), goal_pace: next.goal_time_s && next.distance_m ? pace(next.goal_time_s / (next.distance_m / 1000)) : null } : null,
-    plans_today_tomorrow: (plans as any[]).map((p) => ({ date: p.date, type: PLAN_LABEL[p.type] || p.type, distance_km: km(p.distance_m), pace_range: p.pace_min_s ? `${pace(p.pace_min_s)}〜${pace(p.pace_max_s)}` : null, notes: p.notes ?? null })),
+    next_race: next ? { name: next.name, date: next.date, weekday: weekdayJa(next.date), days_left: Math.round((Date.parse(next.date) - Date.parse(t)) / 86400_000), distance_km: km(next.distance_m), goal_time: dur(next.goal_time_s), goal_pace: next.goal_time_s && next.distance_m ? pace(next.goal_time_s / (next.distance_m / 1000)) : null } : null,
+    plans_today_tomorrow: (plans as any[]).map((p) => ({ date: p.date, weekday: weekdayJa(p.date), type: PLAN_LABEL[p.type] || p.type, distance_km: km(p.distance_m), pace_range: p.pace_min_s ? `${pace(p.pace_min_s)}〜${pace(p.pace_max_s)}` : null, notes: p.notes ?? null })),
   });
 });
 
 // ---------------------------------------------------------------- レース・シューズ
 gpt.get('/races', async (c) => {
   const list: any[] = await inner(c, '/races');
-  return c.json({ races: list.map((r) => ({ name: r.name, date: r.date, distance_km: km(r.distance_m), goal_time: dur(r.goal_time_s), result_time: dur(r.result_time_s), priority: r.priority, status: r.status })) });
+  return c.json({ races: list.map((r) => ({ name: r.name, date: r.date, weekday: weekdayJa(r.date), distance_km: km(r.distance_m), goal_time: dur(r.goal_time_s), result_time: dur(r.result_time_s), priority: r.priority, status: r.status })) });
 });
 gpt.get('/shoes', async (c) => {
   const list: any[] = await inner(c, '/shoes');
@@ -177,6 +181,8 @@ gpt.post('/plans', async (c) => {
   for (const p of Array.isArray(b?.plans) ? b.plans.slice(0, 120) : []) {
     if (!isDate(p?.date)) { skipped.push(`${p?.date ?? '?'}: 日付が読めません`); continue; }
     if (p.date < t) { skipped.push(`${p.date}: 今日より前の日は入れません`); continue; }
+    // 曜日も送られたときは、日付と合っているか確かめる (曜日の計算違いで別の日に入るのを防ぐ)
+    if (p.weekday != null && String(p.weekday).replace(/曜日?$/, '') !== weekdayJa(p.date)) { skipped.push(`${p.date}: 曜日が合いません (${p.date} は ${weekdayJa(p.date)}曜日。送られた曜日は ${p.weekday})`); continue; }
     if (!TYPES.includes(p.type)) { skipped.push(`${p.date}: 種類 ${p.type} は使えません (${TYPES.join('/')})`); continue; }
     const pr = parsePace(p.pace);
     const steps: any[] = [];
@@ -206,7 +212,7 @@ gpt.get('/openapi.json', (c) => {
   const get = (summary: string, params: any[] = []) => ({ get: { operationId: '', summary, parameters: params, responses: { '200': { description: 'OK' } } } });
   const q = (name: string, description: string, type = 'string') => ({ name, in: 'query', required: false, description, schema: { type } });
   const paths: Record<string, any> = {
-    '/gpt/today': get('今日の状態: 最近 7 日の体調 (0〜10)・体重/体脂肪率・次のレースまでの日数と目標・今日と明日の計画'),
+    '/gpt/today': get('今日の状態: 今日の日付と曜日・4 週間分の日付と曜日の表 (calendar)・最近 7 日の体調 (0〜10)・体重/体脂肪率・次のレースまでの日数と目標・今日と明日の計画'),
     '/gpt/runs': get('最近のランの一覧 (距離・時間・ペース・心拍・計画の種類・シューズ・評価点)', [q('days', '何日分 (既定 14・最大 90)', 'integer'), q('from', '開始日 YYYY-MM-DD'), q('to', '終了日 YYYY-MM-DD')]),
     '/gpt/runs/{id}': { get: { operationId: '', summary: '1 本のランの詳細: 1km ごとのラップ・評価 (ペース/心拍/ピッチ/フォーム)・ふりかえり・計画', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '200': { description: 'OK' } } } },
     '/gpt/plans': {
@@ -220,6 +226,7 @@ gpt.get('/openapi.json', (c) => {
             replace: { type: 'boolean', description: '期間内の計画を置き換える (既定 true)。false なら追加' },
             plans: { type: 'array', maxItems: 120, items: { type: 'object', required: ['date', 'type'], properties: {
               date: { type: 'string', description: 'YYYY-MM-DD' },
+              weekday: { type: 'string', enum: ['月', '火', '水', '木', '金', '土', '日'], description: 'その日の曜日。getToday の calendar で確かめた曜日を入れる。日付と合わない日は登録されない' },
               type: { type: 'string', enum: ['easy', 'jog', 'long', 'm', 'lt', 'interval', 'race', 'rest'], description: 'easy=Easy, jog=回復ジョグ, long=ロング走, m=Mペース走, lt=LT走/閾値走, interval=インターバル, race=レース, rest=休養' },
               distance_km: { type: 'number' },
               pace: { type: 'string', description: 'メインのペース範囲 "4:35-4:40"' },
@@ -244,7 +251,7 @@ gpt.get('/openapi.json', (c) => {
   for (const [p, v] of Object.entries(paths)) v.get.operationId = ids[p];
   return c.json({
     openapi: '3.1.0',
-    info: { title: 'STRIDE', version: '1.0.0', description: 'マラソン練習の記録 (STRIDE) を読む。書き込めるのは計画の登録だけ。距離は km、ペースは 分:秒/km、日付は日本時間。' },
+    info: { title: 'STRIDE', version: '1.0.0', description: 'マラソン練習の記録 (STRIDE) を読む。書き込めるのは計画の登録だけ。距離は km、ペースは 分:秒/km、日付は日本時間。曜日は返される weekday と getToday の calendar を使い、自分で計算しない。' },
     servers: [{ url: origin }],
     paths,
     components: { schemas: {}, securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },
